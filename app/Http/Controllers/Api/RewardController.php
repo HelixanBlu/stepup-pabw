@@ -1,0 +1,161 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\Reward;
+use App\Services\MediaStorageService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+class RewardController extends Controller
+{
+    public function __construct(private MediaStorageService $media) {}
+
+    /**
+     * Display a listing of rewards.
+     */
+    public function index(): JsonResponse
+    {
+        $rewards = Reward::orderBy('reward_id', 'desc')->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data rewards berhasil diambil',
+            'total' => $rewards->count(),
+            'data' => $rewards,
+        ]);
+    }
+
+    /**
+     * Store a newly created reward.
+     */
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name_reward' => 'required|string|max:255',
+            'description' => 'required|string',
+            'poin' => 'required|integer|min:0',
+            'stok' => 'nullable|integer|min:0',
+            'gambar' => 'nullable',
+        ]);
+
+        $gambarName = null;
+
+        if ($request->hasFile('gambar')) {
+            $gambarName = $this->media->storeRewardImage($request->file('gambar'));
+        } elseif ($request->filled('gambar') && is_string($request->input('gambar'))) {
+            $gambarName = $request->input('gambar');
+        }
+
+        $reward = Reward::create([
+            'name_reward' => $validated['name_reward'],
+            'description' => $validated['description'],
+            'poin' => $validated['poin'],
+            'stok' => $request->input('stok', 0),
+            'gambar' => $gambarName,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Reward berhasil ditambahkan',
+            'data' => $reward,
+        ], 201);
+    }
+
+    /**
+     * Display the specified reward.
+     */
+    public function show(string|int $id): JsonResponse
+    {
+        $reward = Reward::find($id);
+
+        if (! $reward) {
+            return response()->json([
+                'success' => false,
+                'message' => "Reward dengan ID {$id} tidak ditemukan",
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Detail reward berhasil diambil',
+            'data' => $reward,
+        ]);
+    }
+
+    /**
+     * Update the specified reward.
+     */
+    public function update(Request $request, string|int|null $id = null): JsonResponse
+    {
+        $id = $id ?? $request->input('reward_id') ?? $request->input('id');
+        $reward = Reward::find($id);
+
+        if (! $reward) {
+            return response()->json([
+                'success' => false,
+                'message' => "Reward dengan ID {$id} tidak ditemukan",
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'name_reward' => 'sometimes|required|string|max:255',
+            'description' => 'sometimes|required|string',
+            'poin' => 'sometimes|required|integer|min:0',
+            'stok' => 'nullable|integer|min:0',
+            'gambar' => 'nullable',
+        ]);
+
+        if ($request->hasFile('gambar')) {
+            $reward->gambar = $this->media->storeRewardImage($request->file('gambar'), $reward->gambar);
+        } elseif ($request->filled('gambar') && is_string($request->input('gambar'))) {
+            $reward->gambar = $request->input('gambar');
+        }
+
+        if (isset($validated['name_reward'])) {
+            $reward->name_reward = $validated['name_reward'];
+        }
+        if (isset($validated['description'])) {
+            $reward->description = $validated['description'];
+        }
+        if (isset($validated['poin'])) {
+            $reward->poin = $validated['poin'];
+        }
+        if ($request->has('stok')) {
+            $reward->stok = $request->input('stok', 0);
+        }
+
+        $reward->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Reward berhasil diperbarui',
+            'data' => $reward,
+        ]);
+    }
+
+    /**
+     * Remove the specified reward.
+     */
+    public function destroy(Request $request, string|int|null $id = null): JsonResponse
+    {
+        $id = $id ?? $request->input('reward_id') ?? $request->input('id');
+        $reward = Reward::find($id);
+
+        if (! $reward) {
+            return response()->json([
+                'success' => false,
+                'message' => "Reward dengan ID {$id} tidak ditemukan",
+            ], 404);
+        }
+
+        $this->media->deleteRewardImage($reward->gambar);
+        $reward->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Reward berhasil dihapus',
+        ]);
+    }
+}
